@@ -1,0 +1,56 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Permintaan SLIK</title><link rel="manifest" href="./manifest.json"><meta name="theme-color" content="#0B2E59">
+<style>
+:root{--bg:#F4F6FA;--card:#fff;--ink:#14213d;--line:#d5dbe6;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1524;--card:#16223a;--ink:#e8edf6;--line:#2b3a57}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:#0B2E59;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+main{max-width:720px;margin:auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}
+label{display:block;font-weight:600;margin-top:8px}input,select{width:100%;min-height:44px;padding:8px;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button{min-height:44px;padding:8px 16px;margin:8px 8px 0 0;border:0;border-radius:8px;background:#1D6FD8;color:#fff;font:600 15px system-ui;cursor:pointer}button:disabled{opacity:.5}
+#pesan{position:sticky;top:0;background:#8a4b00;color:#fff;padding:8px 16px}#pesan:empty{display:none}small{opacity:.8}
+</style></head><body><header><b>Permintaan SLIK</b><span id="siapa"></span></header><div id="pesan" role="alert"></div><main id="isi"></main>
+<script>
+const GAS_URL = 'TEMPEL_URL_EXEC_DI_SINI';
+const TUJUAN = ['Penilaian calon debitur','One obligor concept','Monitoring debitur existing','Permintaan debitur','Audit','Pengaduan debitur','Penilaian karyawan','Penilaian calon vendor'];
+const $ = s=>document.querySelector(s), esc = s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let token = sessionStorage.getItem('t'), D = null, edit = null;
+async function api(body){
+  $('#pesan').textContent='Memproses…'; document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{
+    const r = await (await fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token})})).json();
+    if(!r.ok) throw Error(r.error);
+    if(r.token){ token=r.token; sessionStorage.setItem('t',token); }
+    D=r.data; edit=null; $('#pesan').textContent=''; gambar();
+  }catch(e){
+    if(e.message==='SESI') return keluar();
+    $('#pesan').textContent=e.message;
+  }finally{ document.querySelectorAll('button').forEach(b=>b.disabled=false); }
+}
+function keluar(){ sessionStorage.clear(); location.reload(); }
+function formMasuk(){
+  $('#isi').innerHTML='<form class="card" id="fm"><label for="u">Nama pengguna</label><input id="u" required autocomplete="username"><label for="s">Sandi</label><input id="s" type="password" required autocomplete="current-password"><button>Masuk</button></form>';
+  $('#fm').onsubmit=e=>{e.preventDefault();api({action:'login',username:$('#u').value.trim(),sandi:$('#s').value})};
+}
+function gambar(){
+  const p=D.user.peran;
+  $('#siapa').innerHTML=esc(D.user.nama)+' <button onclick="keluar()">Keluar</button>';
+  const hitung={}; D.permintaan.forEach(x=>hitung[x.status]=(hitung[x.status]||0)+1);
+  let h='<div class="card">'+(Object.entries(hitung).map(([k,v])=>esc(k)+': <b>'+v+'</b>').join(' · ')||'Belum ada permintaan.')+'<br><button onclick="api({action:\'daftar\'})">Segarkan</button></div>';
+  if(p==='USER_CABANG') h+='<form class="card" id="fp"><label for="nama">Nama pemohon</label><input id="nama" required><label for="jenis">Jenis debitur</label><select id="jenis"><option value="I">I - Perorangan</option><option value="C">C - Badan usaha</option></select><label for="identitas">NIK / Paspor / NPWP</label><input id="identitas" required><label for="alamat">Alamat</label><input id="alamat" required><label for="tujuan">Tujuan</label><select id="tujuan">'+TUJUAN.map((t,i)=>'<option value="0'+(i+1)+'">0'+(i+1)+' - '+t+'</option>').join('')+'</select><button>Kirim ke supervisor</button></form>';
+  if(p==='SPV_PUSAT') h+='<div class="card"><button onclick="api({action:\'buatFile\'})">Bentuk file TXT</button>'+D.file.map((f,i)=>'<br><button onclick="unduh('+i+')">'+esc(f.nama)+' ('+esc(f.jumlah)+')</button>').join('')+'</div>';
+  h+=D.permintaan.map((x,i)=>'<div class="card"><b>'+esc(x.nama)+'</b> · '+esc(x.status)+'<br><small>'+esc(x.ref||'belum ada referensi')+' · '+esc(x.jenis)+' '+esc(x.identitas)+' · tujuan '+esc(x.tujuan)+'<br>'+esc(x.alamat)+(x.status==='Dikembalikan'?'<br>Alasan: '+esc(x.alasan):'')+'</small>'
+    +(p==='SPV_CABANG'&&x.status==='Menunggu Otorisasi'?'<br><button onclick="putus('+i+',true)">Otorisasi</button><button onclick="putus('+i+',false)">Kembalikan</button>':'')
+    +(p==='USER_CABANG'&&['Dikembalikan','Menunggu Otorisasi'].includes(x.status)?'<br><button onclick="ubah('+i+')">Perbaiki</button>':'')+'</div>').join('');
+  $('#isi').innerHTML=h;
+  if($('#fp')) $('#fp').onsubmit=e=>{e.preventDefault();const d={id:edit};['nama','jenis','identitas','alamat','tujuan'].forEach(k=>d[k]=$('#'+k).value);api({action:'simpan',payload:d})};
+}
+function ubah(i){ const x=D.permintaan[i]; edit=x.id; ['nama','jenis','identitas','alamat','tujuan'].forEach(k=>$('#'+k).value=x[k]); scrollTo(0,0); }
+function putus(i,setuju){
+  let alasan=''; if(!setuju){ alasan=prompt('Alasan dikembalikan:'); if(!alasan) return; }
+  api({action:'otorisasi',payload:{id:D.permintaan[i].id,setuju,alasan}});
+}
+function unduh(i){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([D.file[i].isi],{type:'text/plain'})); a.download=D.file[i].nama; a.click(); }
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+formMasuk(); if(token) api({action:'daftar'});
+</script></body></html>
