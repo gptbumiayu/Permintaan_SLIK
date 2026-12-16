@@ -7,8 +7,19 @@ const TAB = {
   LogAktivitas:['waktu','pengguna','aksi','objek']
 };
 
+let BUKU = null;
+function buku_(){
+  if(BUKU) return BUKU;
+  const id = PROPS.getProperty('SHEET_ID');
+  if(id) return BUKU = SpreadsheetApp.openById(id);
+  BUKU = SpreadsheetApp.getActive() || SpreadsheetApp.create('Database Permintaan SLIK');
+  PROPS.setProperty('SHEET_ID', BUKU.getId());
+  return BUKU;
+}
+
 function setup(){
-  const ss = SpreadsheetApp.getActive();
+  const ss = buku_();
+  console.log('Database: ' + ss.getUrl());
   Object.keys(TAB).forEach(n=>{
     const s = ss.getSheetByName(n) || ss.insertSheet(n);
     s.getRange(1,1,s.getMaxRows(),TAB[n].length).setNumberFormat('@');
@@ -30,7 +41,7 @@ function hash_(s,salt){
   for(let i=0;i<300;i++) h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,h+salt));
   return h;
 }
-function sheet_(n){ return SpreadsheetApp.getActive().getSheetByName(n); }
+function sheet_(n){ return buku_().getSheetByName(n); }
 function baca_(n){
   const v = sheet_(n).getDataRange().getDisplayValues(), h = v.shift();
   return v.map((r,i)=>h.reduce((o,k,j)=>(o[k]=r[j],o),{_baris:i+2}));
